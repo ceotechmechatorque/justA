@@ -1,0 +1,17 @@
+{
+  "name": "justa-store",
+  "private": true,
+  "workspaces": [
+    "server",
+    "storefront",
+    "admin"
+  ],
+  "scripts": {
+    "db:setup": "npm run db:setup -w server",
+    "db:seed": "npm run seed -w server",
+    "dev": "concurrently -n api,shop,admin -c blue,green,magenta \"npm run dev -w server\" \"npm run dev -w storefront\" \"npm run dev -w admin\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
