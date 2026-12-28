@@ -19,6 +19,14 @@ export default function Home() {
     <>
       <Hero slides={hero} />
       <Trending />
+      <section className="cz-band">
+        <div>
+          <span className="cz-kicker">NEW · 3D DESIGN STUDIO</span>
+          <h2>CUSTOMIZE YOUR T-SHIRT</h2>
+          <p>Your text, your art, your tee. Design it in 3D — front, back and sleeves.</p>
+        </div>
+        <Link to="/customize" className="btn btn-white">START DESIGNING</Link>
+      </section>
       <PromoCards items={promos} />
       {newIn.length > 0 && (
         <section className="trending">

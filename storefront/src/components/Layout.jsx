@@ -63,6 +63,7 @@ function MenuOverlay() {
     { label: 'ALL', to: '/collections/all', bold: true },
     { label: 'NEW IN', to: '/collections/new-arrivals' },
     { label: 'BESTSELLERS', to: '/collections/bestsellers' },
+    { label: 'CUSTOMIZE YOUR TEE', to: '/customize', badge: 'NEW' },
     ...categories.map((c) => ({ label: c.name.toUpperCase(), to: `/collections/${c.slug}`, badge: c.badge })),
     { label: 'WISHLIST', to: '/wishlist' },
     { label: 'STORES', to: '/stores' },
@@ -157,11 +158,13 @@ function SearchOverlay({ onClose }) {
 
 function FloatingButtons() {
   const [show, setShow] = useState(false);
+  const { pathname } = useLocation();
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > 600);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+  if (pathname.startsWith('/customize/')) return null; // the 3D studio uses the whole screen
   return (
     <div className="fabs">
       {show && <button className="to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Back to top"><ArrowUp /></button>}
@@ -199,6 +202,7 @@ function Footer() {
           <h4>SHOP</h4>
           <Link to="/collections/new-arrivals">New In</Link>
           <Link to="/collections/bestsellers">Bestsellers</Link>
+          <Link to="/customize">Customize Your T-Shirt</Link>
           {categories.map((c) => <Link key={c.id} to={`/collections/${c.slug}`}>{c.name}</Link>)}
         </div>
         <div>

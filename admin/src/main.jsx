@@ -9,6 +9,8 @@ import Categories from './pages/Categories.jsx';
 import Banners from './pages/Banners.jsx';
 import Customers from './pages/Customers.jsx';
 import { Orders, OrderDetail } from './pages/Orders.jsx';
+import { CustomOrders, CustomOrderDetail } from './pages/CustomOrders.jsx';
+import PrintSettings from './pages/PrintSettings.jsx';
 import './styles.css';
 
 function Login() {
@@ -53,6 +55,8 @@ function Shell() {
           <NavLink to="/categories">Categories</NavLink>
           <NavLink to="/banners">Banners &amp; Images</NavLink>
           <NavLink to="/orders">Orders</NavLink>
+          <NavLink to="/custom-orders">Custom T-Shirt Orders</NavLink>
+          <NavLink to="/print-settings">Print &amp; Studio Settings</NavLink>
           <NavLink to="/customers">Customers</NavLink>
         </nav>
         <div className="side-foot">
@@ -81,6 +85,9 @@ createRoot(document.getElementById('root')).render(
           <Route path="orders" element={<Orders />} />
           <Route path="orders/:id" element={<OrderDetail />} />
           <Route path="customers" element={<Customers />} />
+          <Route path="custom-orders" element={<CustomOrders />} />
+          <Route path="custom-orders/:id" element={<CustomOrderDetail />} />
+          <Route path="print-settings" element={<PrintSettings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

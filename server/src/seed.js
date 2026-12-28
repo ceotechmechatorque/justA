@@ -130,16 +130,53 @@ const PRODUCTS = [
 
 const SHAPE_FOR = Object.fromEntries(CATEGORIES.map((c) => [c.name, c.shape]));
 
+// ---------- blank tees for the 3D T-shirt studio ----------
+// Added if missing (also on a database that already has products), never duplicated.
+const CUSTOM_TEES = [
+  { title: 'Custom Classic Crew Neck Tee', slug: 'custom-classic-crew-neck-tee', price: 499, mrp: 799, fit: 'Regular Fit', fabric: '180 GSM 100% Combed Cotton',
+    config: { fit: 'regular' }, stock: [12, 25, 30, 25, 12],
+    description: 'Design your own T-shirt. A soft, breathable 180 GSM combed-cotton crew neck in a regular fit — printed with your text and artwork using DTF printing for vivid, long-lasting colours.' },
+  { title: 'Custom Oversized Heavyweight Tee', slug: 'custom-oversized-heavyweight-tee', price: 699, mrp: 1099, fit: 'Oversized Fit', fabric: '240 GSM Heavyweight Cotton',
+    config: { fit: 'oversized' }, stock: [8, 20, 24, 20, 10],
+    description: 'Design your own oversized tee. Heavyweight 240 GSM cotton with dropped shoulders and a boxy, relaxed drape — printed with your design using DTF printing.' },
+];
+
+async function seedCustomTees(db) {
+  const { rows: [cat] } = await db.query("SELECT id FROM categories WHERE slug = 't-shirts'");
+  let added = 0;
+  for (const t of CUSTOM_TEES) {
+    const { rows: [exists] } = await db.query('SELECT id FROM products WHERE slug = $1', [t.slug]);
+    if (exists) continue;
+    const { rows: [p] } = await db.query(
+      `INSERT INTO products (title, slug, description, category_id, price, mrp, color, fabric, fit, is_new, is_bestseller, is_customizable, custom_config)
+       VALUES ($1,$2,$3,$4,$5,$6,'Choose your colour',$7,$8,true,false,true,$9) RETURNING id`,
+      [t.title, t.slug, t.description, cat?.id || null, t.price, t.mrp, t.fabric, t.fit, t.config]);
+    const images = [
+      writeSvg(`${t.slug}-1.svg`, productSvg('tee', '#f5f5f2', '#ececec')),
+      writeSvg(`${t.slug}-2.svg`, productSvg('tee', '#1b1b1d', '#e8e4dd')),
+      writeSvg(`${t.slug}-3.svg`, productSvg('tee', '#1f2a44', '#dcdcdc')),
+    ];
+    for (const [pos, url] of images.entries()) await db.query('INSERT INTO product_images (product_id, url, position) VALUES ($1,$2,$3)', [p.id, url, pos]);
+    for (const [pos, size] of TOPS.entries()) {
+      await db.query('INSERT INTO product_variants (product_id, size, sku, stock, sort_order) VALUES ($1,$2,$3,$4,$5)',
+        [p.id, size, `CUSTOM-${p.id}-${size}`, t.stock[pos] ?? 10, pos]);
+    }
+    added++;
+  }
+  return added;
+}
+
 // ---------- run ----------
 const { rows: [{ n }] } = await pool.query('SELECT count(*)::int AS n FROM products');
 if (n > 0 && !force) {
-  console.log(`Database already has ${n} products. Run "npm run seed -- --force" to wipe and reseed.`);
+  const added = await withTransaction(seedCustomTees);
+  console.log(`Database already has ${n} products${added ? `; added ${added} customizable tee(s) for the T-shirt studio` : ''}. Run "npm run seed -- --force" to wipe and reseed.`);
   await pool.end();
   process.exit(0);
 }
 
 await withTransaction(async (db) => {
-  await db.query('TRUNCATE order_items, orders, product_variants, product_images, products, categories, banners RESTART IDENTITY CASCADE');
+  await db.query('TRUNCATE print_exports, production_events, order_items, orders, design_snapshots, designs, product_variants, product_images, products, categories, banners RESTART IDENTITY CASCADE');
 
   const catIds = {};
   for (const [i, c] of CATEGORIES.entries()) {
@@ -210,6 +247,7 @@ await withTransaction(async (db) => {
         [p.id, size, `SKU-${p.id}-${size}`, stock, pos]);
     }
   }
+  await seedCustomTees(db);
 });
 
 console.log(`Seeded ${CATEGORIES.length} categories, banners/tiles and ${PRODUCTS.length} products.`);

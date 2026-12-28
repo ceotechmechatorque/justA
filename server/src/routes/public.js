@@ -4,7 +4,7 @@ import { pool, httpError } from '../db.js';
 const r = Router();
 
 export const PRODUCT_CARD_SQL = `
-  SELECT p.id, p.title, p.slug, p.price, p.mrp, p.color, p.is_new, p.is_bestseller, p.created_at,
+  SELECT p.id, p.title, p.slug, p.price, p.mrp, p.color, p.is_new, p.is_bestseller, p.is_customizable, p.created_at,
          c.name AS category_name, c.slug AS category_slug,
          COALESCE((SELECT json_agg(i.url ORDER BY i.position, i.id) FROM product_images i WHERE i.product_id = p.id), '[]') AS images,
          COALESCE((SELECT json_agg(json_build_object('id', v.id, 'size', v.size, 'stock', v.stock) ORDER BY v.sort_order, v.id)

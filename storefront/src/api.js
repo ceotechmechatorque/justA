@@ -37,6 +37,30 @@ export const api = {
   deleteAddress: (id) => request(`/me/addresses/${id}`, { method: 'DELETE' }),
   myOrders: () => request('/me/orders'),
   placeOrder: (body) => request('/orders', { method: 'POST', body }),
+
+  // T-shirt studio
+  customProducts: () => request('/customize/products'),
+  customProduct: (slug) => request(`/customize/products/${encodeURIComponent(slug)}`),
+  studioConfig: () => request('/customize/config'),
+  designAssets: () => request('/me/design-assets'),
+  uploadArtwork: async (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch(`${API_URL}/api/me/design-assets`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: form });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) { const e = new Error(data?.error || 'Upload failed'); e.status = res.status; throw e; }
+    return data;
+  },
+  deleteAsset: (id) => request(`/me/design-assets/${id}`, { method: 'DELETE' }),
+  /** Transparent copy of an uploaded image (its background removed). opts: { strength 1–100, inside } */
+  removeBackground: (id, opts) => request(`/me/design-assets/${id}/remove-bg`, { method: 'POST', body: opts }),
+  designs: () => request('/me/designs'),
+  design: (id) => request(`/me/designs/${id}`),
+  saveDesign: (d) => request(d.id ? `/me/designs/${d.id}` : '/me/designs', { method: d.id ? 'PUT' : 'POST', body: d }),
+  renameDesign: (id, name) => request(`/me/designs/${id}`, { method: 'PATCH', body: { name } }),
+  duplicateDesign: (id) => request(`/me/designs/${id}/duplicate`, { method: 'POST' }),
+  deleteDesign: (id) => request(`/me/designs/${id}`, { method: 'DELETE' }),
+  snapshotDesign: (id, size) => request(`/me/designs/${id}/snapshot`, { method: 'POST', body: { size } }),
 };
 
 export const img = (url) => (!url ? '' : /^https?:/.test(url) ? url : `${API_URL}${url}`);

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { img, rupees } from '../api.js';
-import { useShop } from '../store.jsx';
+import { useShop, lineKey } from '../store.jsx';
+import { SURFACE_LABELS } from '../../../shared/design.js';
 import { PageHead, Price } from '../components/Layout.jsx';
 import { EmptyBagArt, MinusIcon, PlusIcon, CloseIcon } from '../icons.jsx';
 
@@ -32,25 +33,37 @@ export default function Bag() {
       <PageHead title={`BAG (${totals.count})`} />
       <div className="bag-layout">
         <div className="bag-items">
-          {cart.map((i) => (
-            <div className="bag-item" key={i.variant_id}>
-              <Link to={`/products/${i.slug}`}><img src={img(i.image)} alt={i.title} /></Link>
-              <div className="bag-item-info">
-                <div className="bag-item-top">
-                  <Link to={`/products/${i.slug}`} className="bag-item-title">{i.title}</Link>
-                  <button className="icon-btn sm" onClick={() => removeFromCart(i.variant_id)} aria-label="Remove"><CloseIcon width={20} height={20} /></button>
+          {cart.map((i) => {
+            const k = lineKey(i);
+            const href = i.custom ? `/customize/${i.slug}?design=${i.custom.design_id}` : `/products/${i.slug}`;
+            return (
+              <div className="bag-item" key={k}>
+                <Link to={href} className={i.custom ? 'bag-custom-img' : ''}><img src={img(i.image)} alt={i.title} /></Link>
+                <div className="bag-item-info">
+                  <div className="bag-item-top">
+                    <Link to={href} className="bag-item-title">{i.title}</Link>
+                    <button className="icon-btn sm" onClick={() => removeFromCart(k)} aria-label="Remove"><CloseIcon width={20} height={20} /></button>
+                  </div>
+                  <Price price={i.price * i.quantity} mrp={i.mrp ? i.mrp * i.quantity : null} size="sm" />
+                  {i.custom && (
+                    <div className="bag-custom">
+                      <span className="custom-tag">CUSTOMIZED</span>
+                      <div className="muted small">“{i.custom.design_name}” · <span className="swatch-dot" style={{ background: i.custom.color_hex }} /> {i.custom.color_name}</div>
+                      <div className="muted small">Print: {i.custom.surfaces.map((s) => SURFACE_LABELS[s]).join(', ')}</div>
+                      <div className="muted small">Tee {rupees(i.custom.base_price)} + customization {rupees(i.custom.customization_price)}</div>
+                    </div>
+                  )}
+                  <div className="bag-item-meta">SIZE: <b>{i.size}</b></div>
+                  <div className="qty">
+                    <button onClick={() => updateQty(k, i.quantity - 1)} disabled={i.quantity <= 1} aria-label="Decrease"><MinusIcon width={16} /></button>
+                    <span>{i.quantity}</span>
+                    <button onClick={() => updateQty(k, i.quantity + 1)} disabled={i.quantity >= i.max} aria-label="Increase"><PlusIcon width={16} /></button>
+                  </div>
+                  {i.quantity >= i.max && <div className="small orange">Max available quantity added</div>}
                 </div>
-                <Price price={i.price * i.quantity} mrp={i.mrp ? i.mrp * i.quantity : null} size="sm" />
-                <div className="bag-item-meta">SIZE: <b>{i.size}</b></div>
-                <div className="qty">
-                  <button onClick={() => updateQty(i.variant_id, i.quantity - 1)} disabled={i.quantity <= 1} aria-label="Decrease"><MinusIcon width={16} /></button>
-                  <span>{i.quantity}</span>
-                  <button onClick={() => updateQty(i.variant_id, i.quantity + 1)} disabled={i.quantity >= i.max} aria-label="Increase"><PlusIcon width={16} /></button>
-                </div>
-                {i.quantity >= i.max && <div className="small orange">Max available quantity added</div>}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <aside className="bag-summary">
           <h3>PRICE DETAILS</h3>

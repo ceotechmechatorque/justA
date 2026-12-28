@@ -47,7 +47,43 @@ export const api = {
   orders: (status) => request(`/orders${status ? `?status=${status}` : ''}`),
   order: (id) => request(`/orders/${id}`),
   setOrderStatus: (id, status) => request(`/orders/${id}`, { method: 'PATCH', body: { status } }),
+
+  // Custom T-shirt orders & DTF production
+  customOrders: (status) => request(`/custom-orders${status ? `?status=${status}` : ''}`),
+  customOrder: (id) => request(`/custom-orders/${id}`),
+  setProduction: (id, status, note) => request(`/custom-orders/${id}/production`, { method: 'PATCH', body: { status, note } }),
+  printSettings: () => request('/settings/print'),
+  savePrintSettings: (s) => request('/settings/print', { method: 'PUT', body: s }),
+  customizerSettings: () => request('/settings/customizer'),
+  saveCustomizerSettings: (s) => request('/settings/customizer', { method: 'PUT', body: s }),
 };
+
+/** Fetches an admin-only file (print files, ZIP, previews) with the login token. */
+export async function adminBlob(path) {
+  const res = await fetch(`${API_URL}/api/admin${path}`, { headers: { Authorization: `Bearer ${auth.token}` } });
+  if (res.status === 401) { auth.clear(); window.location.href = '/login'; }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error || `Download failed (${res.status})`);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1];
+  return { blob: await res.blob(), name };
+}
+
+export async function downloadAdminFile(path, fallbackName = 'download') {
+  const { blob, name } = await adminBlob(path);
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name || fallbackName });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export const PRODUCTION_STATUSES = ['ORDER_RECEIVED', 'DESIGN_PROCESSING', 'READY_FOR_PRINTING', 'PRINTING', 'DISPATCHED', 'COMPLETED'];
+export const PRODUCTION_LABELS = {
+  ORDER_RECEIVED: 'Order Received', DESIGN_PROCESSING: 'Design Processing', READY_FOR_PRINTING: 'Ready for Printing',
+  PRINTING: 'Printing', DISPATCHED: 'Dispatched', COMPLETED: 'Completed',
+};
+export const SURFACE_LABELS = { front: 'Front', back: 'Back', left_sleeve: 'Left sleeve', right_sleeve: 'Right sleeve' };
 
 export const img = (url) => (!url ? '' : /^https?:/.test(url) ? url : `${API_URL}${url}`);
 export const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

@@ -9,12 +9,30 @@
     "seed": "node src/seed.js"
   },
   "dependencies": {
+    "@fontsource/abril-fatface": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/bungee": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/lobster": "^5.3.1",
+    "@fontsource/montserrat": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "@fontsource/pacifico": "^5.3.1",
+    "@fontsource/permanent-marker": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@fontsource/poppins": "^5.3.1",
+    "@fontsource/press-start-2p": "^5.3.1",
+    "@fontsource/roboto-mono": "^5.3.1",
+    "archiver": "^8.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.0",
     "nodemailer": "^10.6.7",
-    "pg": "^8.13.1"
+    "opentype.js": "^2.0.2",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.13.1",
+    "sharp": "^0.35.6"
   }
 }

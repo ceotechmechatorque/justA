@@ -89,7 +89,7 @@ r.post('/auth/verify-otp', async (req, res) => {
 });
 
 // ---------- everything below needs a logged-in customer ----------
-function requireCustomer(req, _res, next) {
+export function requireCustomer(req, _res, next) {
   try {
     const payload = jwt.verify((req.headers.authorization || '').replace(/^Bearer /, ''), JWT_SECRET);
     if (payload.role !== 'customer') throw new Error();
@@ -163,11 +163,17 @@ r.delete('/me/addresses/:id', requireCustomer, async (req, res) => {
 // ---------- orders ----------
 r.get('/me/orders', requireCustomer, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT o.id, o.order_number, o.status, o.total, o.payment_method, o.created_at,
+    `SELECT o.id, o.order_number, o.status, o.production_status, o.total, o.payment_method, o.created_at,
             o.customer_name, o.address_line, o.city, o.state, o.pincode,
             COALESCE((SELECT json_agg(json_build_object('title', i.title, 'size', i.size, 'price', i.price,
-                       'quantity', i.quantity, 'image_url', i.image_url, 'slug', p.slug) ORDER BY i.id)
-                      FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = o.id), '[]') AS items
+                       'quantity', i.quantity, 'image_url', i.image_url, 'slug', p.slug,
+                       'customization_price', i.customization_price, 'color_name', i.color_name,
+                       'custom', s.id IS NOT NULL, 'design_id', s.design_id, 'design_name', s.design_name,
+                       'surfaces', s.surfaces, 'back_image_url', s.back_preview_url) ORDER BY i.id)
+                      FROM order_items i LEFT JOIN products p ON p.id = i.product_id
+                      LEFT JOIN design_snapshots s ON s.id = i.snapshot_id WHERE i.order_id = o.id), '[]') AS items,
+            COALESCE((SELECT json_agg(json_build_object('status', e.status, 'at', e.created_at) ORDER BY e.id)
+                      FROM production_events e WHERE e.order_id = o.id), '[]') AS production_events
      FROM orders o WHERE o.customer_id = $1 ORDER BY o.id DESC`, [req.customerId]);
   res.json(rows);
 });
@@ -188,14 +194,22 @@ r.post('/orders', requireCustomer, async (req, res) => {
     addr = addressFields(body.address);
   }
 
-  const qty = new Map();
+  // Bag lines: a normal item is a variant; a customized item is a variant + a design snapshot.
+  // Lines with the same variant and snapshot are merged; stock is checked per variant across all lines.
+  const lines = new Map();
   for (const it of Array.isArray(body.items) ? body.items : []) {
     const id = parseInt(it.variant_id);
     const n = parseInt(it.quantity);
-    if (!id || !n || n < 1) throw httpError(400, 'Invalid bag item');
-    qty.set(id, (qty.get(id) || 0) + n);
+    const snapshot = it.snapshot ? String(it.snapshot) : null;
+    if (!id || !n || n < 1 || n > 20) throw httpError(400, 'Invalid bag item');
+    if (snapshot && !/^[0-9a-f-]{36}$/.test(snapshot)) throw httpError(400, 'Invalid customized item');
+    const key = `${id}:${snapshot || ''}`;
+    const prev = lines.get(key);
+    lines.set(key, { variant_id: id, snapshot, quantity: (prev?.quantity || 0) + n });
   }
-  if (!qty.size || qty.size > 50) throw httpError(400, 'Your bag is empty');
+  if (!lines.size || lines.size > 50) throw httpError(400, 'Your bag is empty');
+  const qty = new Map();
+  for (const l of lines.values()) qty.set(l.variant_id, (qty.get(l.variant_id) || 0) + l.quantity);
 
   const order = await withTransaction(async (db) => {
     if (!body.address_id) {
@@ -206,32 +220,56 @@ r.post('/orders', requireCustomer, async (req, res) => {
     if (!customer.name) await db.query('UPDATE customers SET name = $1 WHERE id = $2', [addr.name, customer.id]);
 
     const { rows: variants } = await db.query(
-      `SELECT v.id, v.size, v.stock, p.id AS product_id, p.title, p.price, p.is_active,
+      `SELECT v.id, v.size, v.stock, p.id AS product_id, p.title, p.price, p.is_active, p.is_customizable,
               (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY position, id LIMIT 1) AS image_url
        FROM product_variants v JOIN products p ON p.id = v.product_id
        WHERE v.id = ANY($1) FOR UPDATE OF v`, [[...qty.keys()]]);
     if (variants.length !== qty.size) throw httpError(409, 'Some items in your bag are no longer available');
+    const byId = new Map(variants.map((v) => [v.id, v]));
+
+    // Customized items: the snapshot must belong to this customer and be for this product.
+    const uuids = [...new Set([...lines.values()].map((l) => l.snapshot).filter(Boolean))];
+    const { rows: snaps } = uuids.length
+      ? await db.query('SELECT * FROM design_snapshots WHERE uuid = ANY($1) AND customer_id = $2', [uuids, customer.id]) : { rows: [] };
+    const snapByUuid = new Map(snaps.map((s) => [s.uuid, s]));
 
     let subtotal = 0;
     for (const v of variants) {
-      const n = qty.get(v.id);
       if (!v.is_active) throw httpError(409, `${v.title} is no longer available`);
-      if (v.stock < n) throw httpError(409, `Only ${v.stock} left of ${v.title} (${v.size})`);
-      subtotal += v.price * n;
+      if (v.stock < qty.get(v.id)) throw httpError(409, `Only ${v.stock} left of ${v.title} (${v.size})`);
     }
+    for (const l of lines.values()) {
+      const v = byId.get(l.variant_id);
+      l.v = v;
+      l.unit = v.price;
+      if (l.snapshot) {
+        const s = snapByUuid.get(l.snapshot);
+        if (!s || s.product_id !== v.product_id || !v.is_customizable) throw httpError(409, 'A customized item in your bag is no longer valid. Please add it again.');
+        l.s = s;
+        l.unit = v.price + Number(s.customization_price);
+      }
+      subtotal += l.unit * l.quantity;
+    }
+    const hasCustom = [...lines.values()].some((l) => l.s);
     const orderNumber = `#${Date.now().toString().slice(-7)}${crypto.randomInt(10, 99)}`;
     const { rows: [o] } = await db.query(
-      `INSERT INTO orders (order_number, customer_id, customer_name, email, phone, address_line, city, state, pincode, payment_method, subtotal, shipping, total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'COD',$10,0,$10) RETURNING *`,
-      [orderNumber, customer.id, addr.name, email, addr.phone, addr.address_line, addr.city, addr.state, addr.pincode, subtotal]);
-    for (const v of variants) {
-      const n = qty.get(v.id);
-      await db.query('UPDATE product_variants SET stock = stock - $1 WHERE id = $2', [n, v.id]);
+      `INSERT INTO orders (order_number, customer_id, customer_name, email, phone, address_line, city, state, pincode, payment_method, subtotal, shipping, total, production_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'COD',$10,0,$10,$11) RETURNING *`,
+      [orderNumber, customer.id, addr.name, email, addr.phone, addr.address_line, addr.city, addr.state, addr.pincode, subtotal,
+        hasCustom ? 'ORDER_RECEIVED' : null]);
+    if (hasCustom) await db.query("INSERT INTO production_events (order_id, status) VALUES ($1, 'ORDER_RECEIVED')", [o.id]);
+    for (const [id, n] of qty) await db.query('UPDATE product_variants SET stock = stock - $1 WHERE id = $2', [n, id]);
+    const mailLines = [];
+    for (const l of lines.values()) {
+      const title = l.s ? `Custom ${l.v.title.replace(/^Custom /i, "")} – ${l.s.design_name}` : l.v.title;
       await db.query(
-        `INSERT INTO order_items (order_id, product_id, variant_id, title, size, price, quantity, image_url) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [o.id, v.product_id, v.id, v.title, v.size, v.price, n, v.image_url]);
+        `INSERT INTO order_items (order_id, product_id, variant_id, title, size, price, quantity, image_url, snapshot_id, customization_price, color_name)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [o.id, l.v.product_id, l.v.id, title, l.v.size, l.unit, l.quantity, l.s?.preview_url || l.v.image_url,
+          l.s?.id || null, l.s ? Number(l.s.customization_price) : 0, l.s?.color_name || null]);
+      mailLines.push({ title, size: l.v.size, price: l.unit, quantity: l.quantity });
     }
-    return { ...o, lines: variants.map((v) => ({ title: v.title, size: v.size, price: v.price, quantity: qty.get(v.id) })) };
+    return { ...o, lines: mailLines };
   });
   if (mailConfigured()) sendOrderEmail(email, order, order.lines).catch((e) => console.error('[Email] order mail failed:', e.message));
   res.status(201).json({ order_number: order.order_number, total: order.total });

@@ -31,7 +31,7 @@ r.post('/login', (req, res) => {
   res.json({ token, email: process.env.ADMIN_EMAIL });
 });
 
-r.use((req, _res, next) => {
+export function requireAdmin(req, _res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer /, '');
   try {
     req.admin = jwt.verify(token, JWT_SECRET);
@@ -40,7 +40,8 @@ r.use((req, _res, next) => {
   } catch {
     next(httpError(401, 'Please log in again'));
   }
-});
+}
+r.use(requireAdmin);
 
 // ---------- uploads ----------
 const MIME_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/avif': '.avif', 'image/gif': '.gif' };
@@ -68,6 +69,7 @@ r.get('/stats', async (_req, res) => {
       (SELECT count(*)::int FROM orders) AS orders,
       (SELECT count(*)::int FROM customers) AS customers,
       (SELECT count(*)::int FROM orders WHERE status = 'PLACED') AS pending_orders,
+      (SELECT count(*)::int FROM orders WHERE production_status IS NOT NULL AND production_status <> 'COMPLETED' AND status <> 'CANCELLED') AS custom_in_production,
       (SELECT COALESCE(sum(total),0) FROM orders WHERE status <> 'CANCELLED') AS revenue`);
   const lowStock = await pool.query(`
     SELECT p.id, p.title, v.size, v.stock FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -152,7 +154,7 @@ r.delete('/banners/:id', async (req, res) => {
 r.get('/products', async (req, res) => {
   const q = req.query.q ? `%${req.query.q}%` : null;
   const { rows } = await pool.query(
-    `SELECT p.id, p.title, p.slug, p.price, p.mrp, p.is_active, p.is_new, p.is_bestseller, p.created_at,
+    `SELECT p.id, p.title, p.slug, p.price, p.mrp, p.is_active, p.is_new, p.is_bestseller, p.is_customizable, p.created_at,
             c.name AS category_name,
             (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY position, id LIMIT 1) AS image_url,
             (SELECT COALESCE(sum(stock),0)::int FROM product_variants v WHERE v.product_id = p.id) AS total_stock,
@@ -187,7 +189,24 @@ function productFields(b = {}) {
     price, mrp,
     color: b.color || '', fabric: b.fabric || '', fit: b.fit || '',
     is_active: b.is_active !== false, is_new: !!b.is_new, is_bestseller: !!b.is_bestseller,
+    is_customizable: !!b.is_customizable,
+    custom_config: cleanCustomConfig(b.custom_config),
   };
+}
+
+// Studio settings of a customizable product: colours offered, 3D fit, optional print-area overrides (mm).
+function cleanCustomConfig(c = {}) {
+  const colors = (Array.isArray(c.colors) ? c.colors : [])
+    .map((x) => ({ name: String(x?.name || '').trim().slice(0, 30), hex: String(x?.hex || '').toLowerCase() }))
+    .filter((x) => x.name && /^#[0-9a-f]{6}$/.test(x.hex)).slice(0, 24);
+  const out = { colors, fit: c.fit === 'oversized' ? 'oversized' : 'regular' };
+  const areas = {};
+  for (const [k, v] of Object.entries(c.printAreas || {})) {
+    const w = Number(v?.w); const h = Number(v?.h);
+    if (['front', 'back', 'left_sleeve', 'right_sleeve'].includes(k) && w >= 20 && h >= 20 && w <= 600 && h <= 700) areas[k] = { w, h };
+  }
+  if (Object.keys(areas).length) out.printAreas = areas;
+  return out;
 }
 
 async function saveChildren(db, productId, body) {
@@ -217,9 +236,9 @@ r.post('/products', async (req, res) => {
   const product = await withTransaction(async (db) => {
     const slug = await uniqueSlug(db, 'products', req.body.slug || f.title);
     const { rows: [p] } = await db.query(
-      `INSERT INTO products (title, slug, description, category_id, price, mrp, color, fabric, fit, is_active, is_new, is_bestseller)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [f.title, slug, f.description, f.category_id, f.price, f.mrp, f.color, f.fabric, f.fit, f.is_active, f.is_new, f.is_bestseller]
+      `INSERT INTO products (title, slug, description, category_id, price, mrp, color, fabric, fit, is_active, is_new, is_bestseller, is_customizable, custom_config)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+      [f.title, slug, f.description, f.category_id, f.price, f.mrp, f.color, f.fabric, f.fit, f.is_active, f.is_new, f.is_bestseller, f.is_customizable, f.custom_config]
     );
     await saveChildren(db, p.id, req.body);
     return p;
@@ -234,8 +253,8 @@ r.put('/products/:id', async (req, res) => {
     const slug = await uniqueSlug(db, 'products', req.body.slug || f.title, id);
     const { rows } = await db.query(
       `UPDATE products SET title=$1, slug=$2, description=$3, category_id=$4, price=$5, mrp=$6, color=$7, fabric=$8, fit=$9,
-         is_active=$10, is_new=$11, is_bestseller=$12, updated_at=now() WHERE id=$13 RETURNING *`,
-      [f.title, slug, f.description, f.category_id, f.price, f.mrp, f.color, f.fabric, f.fit, f.is_active, f.is_new, f.is_bestseller, id]
+         is_active=$10, is_new=$11, is_bestseller=$12, is_customizable=$13, custom_config=$14, updated_at=now() WHERE id=$15 RETURNING *`,
+      [f.title, slug, f.description, f.category_id, f.price, f.mrp, f.color, f.fabric, f.fit, f.is_active, f.is_new, f.is_bestseller, f.is_customizable, f.custom_config, id]
     );
     if (!rows.length) throw httpError(404, 'Product not found');
     await saveChildren(db, id, req.body);
@@ -282,7 +301,9 @@ r.get('/orders', async (req, res) => {
 r.get('/orders/:id', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM orders WHERE id = $1', [Number(req.params.id)]);
   if (!rows.length) throw httpError(404, 'Order not found');
-  const items = await pool.query('SELECT * FROM order_items WHERE order_id = $1 ORDER BY id', [rows[0].id]);
+  const items = await pool.query(
+    `SELECT i.*, s.uuid AS snapshot_uuid, s.design_name, s.surfaces, s.back_preview_url
+     FROM order_items i LEFT JOIN design_snapshots s ON s.id = i.snapshot_id WHERE i.order_id = $1 ORDER BY i.id`, [rows[0].id]);
   res.json({ ...rows[0], items: items.rows });
 });
 

@@ -74,7 +74,15 @@ export function OrderDetail() {
               {o.items.map((i) => (
                 <tr key={i.id}>
                   <td><div className="mini-img">{i.image_url && <img src={img(i.image_url)} alt="" />}</div></td>
-                  <td>{i.product_id ? <Link to={`/products/${i.product_id}`} className="link">{i.title}</Link> : i.title}</td>
+                  <td>
+                    {i.product_id ? <Link to={`/products/${i.product_id}`} className="link">{i.title}</Link> : i.title}
+                    {i.snapshot_id && (
+                      <div className="small muted">
+                        <span className="pill prod-design_processing">CUSTOMIZED</span> {i.color_name} · print: {(i.surfaces || []).join(', ').replace(/_/g, ' ')} ·{' '}
+                        <Link to={`/custom-orders/${o.id}`} className="link">design &amp; print files →</Link>
+                      </div>
+                    )}
+                  </td>
                   <td>{i.size}</td><td>{i.quantity}</td><td>{rupees(i.price)}</td><td>{rupees(i.price * i.quantity)}</td>
                 </tr>
               ))}

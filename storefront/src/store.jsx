@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api } from './api.js';
 
 const ShopContext = createContext(null);
+export const lineKey = (i) => i.key ?? i.variant_id;
 
 function usePersisted(key, initial) {
   const [value, setValue] = useState(() => {
@@ -51,9 +52,9 @@ export function ShopProvider({ children }) {
   /** product: card/detail object; variant: {id,size,stock} */
   const addToCart = useCallback((product, variant, qty = 1) => {
     setCart((items) => {
-      const existing = items.find((i) => i.variant_id === variant.id);
+      const existing = items.find((i) => i.variant_id === variant.id && !i.snapshot);
       if (existing) {
-        return items.map((i) => i.variant_id === variant.id
+        return items.map((i) => i === existing
           ? { ...i, quantity: Math.min(i.quantity + qty, variant.stock), max: variant.stock } : i);
       }
       return [...items, {
@@ -64,9 +65,23 @@ export function ShopProvider({ children }) {
     });
   }, [setCart]);
 
-  const updateQty = (variantId, quantity) =>
-    setCart((items) => items.map((i) => i.variant_id === variantId ? { ...i, quantity: Math.max(1, Math.min(quantity, i.max)) } : i));
-  const removeFromCart = (variantId) => setCart((items) => items.filter((i) => i.variant_id !== variantId));
+  /** A customized T-shirt: its own bag line, tied to a frozen design snapshot (see api.snapshotDesign). */
+  const addCustomToCart = useCallback((line, qty = 1) => {
+    setCart((items) => [...items, {
+      key: `c:${line.snapshot}`, snapshot: line.snapshot, variant_id: line.variant_id, product_id: line.product_id,
+      slug: line.slug, title: `Custom ${line.title.replace(/^Custom /i, "")}`, size: line.size, price: line.price, mrp: null,
+      image: line.image, quantity: Math.min(qty, line.stock), max: line.stock,
+      custom: {
+        design_id: line.design_id, design_name: line.design_name, color_name: line.color_name, color_hex: line.color_hex,
+        surfaces: line.surfaces, base_price: line.base_price, customization_price: line.customization_price, back_image: line.back_image,
+      },
+    }]);
+  }, [setCart]);
+
+  // Bag lines are identified by `key` (customized items) or by variant id (normal items).
+  const updateQty = (key, quantity) =>
+    setCart((items) => items.map((i) => lineKey(i) === key ? { ...i, quantity: Math.max(1, Math.min(quantity, i.max)) } : i));
+  const removeFromCart = (key) => setCart((items) => items.filter((i) => lineKey(i) !== key));
   const clearCart = () => setCart([]);
 
   const inWishlist = (id) => wishlist.some((p) => p.id === id);
@@ -89,7 +104,7 @@ export function ShopProvider({ children }) {
   }, [cart]);
 
   const value = {
-    cart, totals, addToCart, updateQty, removeFromCart, clearCart,
+    cart, totals, addToCart, addCustomToCart, updateQty, removeFromCart, clearCart,
     wishlist, inWishlist, toggleWishlist,
     token, customer, authReady, login, logout, refreshMe,
     banners, categories, toast, notify,
