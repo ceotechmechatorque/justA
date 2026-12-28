@@ -49,3 +49,5 @@ export const EmptyWishlistArt = () => (
     <path d="M24 52h4M32 52h24M24 62h4M32 62h24M24 72h4M32 72h24" />
   </svg>
 );
+export const BrushIcon = (p) => <svg {...base} {...p}><path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5z" /><path d="M6 13c-2 0-3 1.5-3 3.5S2 20 2 20s3.5.5 5.5-1S9 15.5 8.5 15" /><path d="m13 6 5 5" /></svg>;
+export const TshirtIcon = (p) => <svg {...base} {...p}><path d="M8.5 3.5 4 5.5 2 10l3.5 1.5V20.5h13V11.5L22 10l-2-4.5-4.5-2a3.5 3.5 0 0 1-7 0z" /></svg>;

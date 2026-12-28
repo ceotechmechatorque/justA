@@ -5,8 +5,9 @@ import { BRAND, MEMBERSHIP_THRESHOLD } from '../config.js';
 import { useBanners, useShop } from '../store.jsx';
 import { PageHead } from '../components/Layout.jsx';
 import {
-  UserIcon, PinIcon, BoxIcon, RefreshIcon, GiftIcon, StoreIcon, StarIcon, SparkIcon, ChevronRight,
+  UserIcon, PinIcon, BoxIcon, RefreshIcon, GiftIcon, StoreIcon, StarIcon, SparkIcon, ChevronRight, BrushIcon,
 } from '../icons.jsx';
+import { PRODUCTION_STATUSES, PRODUCTION_LABELS, SURFACE_LABELS } from '../../../shared/design.js';
 
 /** Wraps all /account pages: sends logged-out visitors to /login. */
 export function RequireLogin() {
@@ -24,6 +25,7 @@ const SECTIONS = [
   ]],
   ['SHOPPING', [
     ['ORDERS', '/account/orders', BoxIcon],
+    ['MY DESIGNS', '/account/designs', BrushIcon],
     ['REFUNDS', '/account/refunds', RefreshIcon],
     ['GIFTING', '/account/gifting', GiftIcon],
     ['FIND A STORE', '/stores', StoreIcon],
@@ -87,7 +89,7 @@ export default function Account() {
   );
 }
 
-function SubPage({ title, children }) {
+export function SubPage({ title, children }) {
   return (
     <div className="page narrow">
       <div className="crumbs"><Link to="/account">ACCOUNT</Link> / <span>{title}</span></div>
@@ -232,11 +234,15 @@ export function Orders() {
             </div>
             <span className={`status status-${o.status.toLowerCase()}`}>{o.status}</span>
           </div>
+          {o.production_status && o.status !== 'CANCELLED' && <ProductionTracker status={o.production_status} events={o.production_events} />}
           {o.items.map((i, k) => (
             <div key={k} className="order-line">
               <img src={img(i.image_url)} alt="" />
               <div className="grow">
-                {i.slug ? <Link to={`/products/${i.slug}`}>{i.title}</Link> : i.title}
+                {i.custom
+                  ? (i.design_id && i.slug ? <Link to={`/customize/${i.slug}?design=${i.design_id}`}>{i.title}</Link> : i.title)
+                  : i.slug ? <Link to={`/products/${i.slug}`}>{i.title}</Link> : i.title}
+                {i.custom && <div className="muted small"><span className="custom-tag">CUSTOMIZED</span> {i.color_name} · Print: {(i.surfaces || []).map((s) => SURFACE_LABELS[s]).join(', ')}</div>}
                 <div className="muted small">Size {i.size} · Qty {i.quantity}</div>
               </div>
               <b>{rupees(i.price * i.quantity)}</b>
@@ -249,6 +255,26 @@ export function Orders() {
         </div>
       ))}
     </SubPage>
+  );
+}
+
+/** Production progress of an order with customized T-shirts. */
+function ProductionTracker({ status, events = [] }) {
+  const at = Object.fromEntries(events.map((e) => [e.status, e.at]));
+  const current = PRODUCTION_STATUSES.indexOf(status);
+  return (
+    <div className="tracker">
+      <div className="tracker-title">CUSTOM PRINT STATUS: <b>{PRODUCTION_LABELS[status].toUpperCase()}</b></div>
+      <ol>
+        {PRODUCTION_STATUSES.map((s, i) => (
+          <li key={s} className={i < current ? 'done' : i === current ? 'now' : ''}>
+            <i />
+            <span>{PRODUCTION_LABELS[s]}</span>
+            {at[s] && <em>{new Date(at[s]).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</em>}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

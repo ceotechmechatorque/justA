@@ -18,6 +18,7 @@ export default function Dashboard() {
         <div className="stat"><span>Orders</span><b>{s.orders}</b><small>{s.pending_orders} awaiting confirmation</small></div>
         <div className="stat"><span>Products</span><b>{s.products}</b><small>{s.active_products} live on store</small></div>
         <div className="stat"><span>Customers</span><b>{s.customers}</b><small>{s.units_in_stock} units in stock</small></div>
+        <Link to="/custom-orders" className="stat"><span>Custom tees in production</span><b>{s.custom_in_production}</b><small>View custom T-shirt orders →</small></Link>
       </div>
       <div className="two-col">
         <div className="panel">

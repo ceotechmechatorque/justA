@@ -100,6 +100,9 @@ export default function Product() {
             {sizeError && <div className="error-text">Please select a size</div>}
             {variant && variant.stock <= 5 && <div className="low-stock">Hurry! Only {variant.stock} left in stock</div>}
 
+            {product.is_customizable && !soldOut && (
+              <Link to={`/customize/${product.slug}`} className="btn btn-black btn-block pdp-customize">CUSTOMIZE THIS TEE IN 3D</Link>
+            )}
             {soldOut ? (
               <button className="btn btn-black btn-block" disabled>SOLD OUT</button>
             ) : (

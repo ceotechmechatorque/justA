@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, STORE_URL } from '../api.js';
 import { ImageUploader } from '../components.jsx';
 
 const SIZE_PRESETS = {
@@ -13,7 +13,14 @@ const SIZE_PRESETS = {
 const EMPTY = {
   title: '', slug: '', description: '', category_id: '', price: '', mrp: '', color: '', fabric: '', fit: '',
   is_active: true, is_new: true, is_bestseller: false, images: [], variants: [],
+  is_customizable: false, custom_config: { colors: [], fit: 'regular' },
 };
+
+// Colours offered in the 3D studio when a product is customizable (the admin can edit the list).
+const DEFAULT_TEE_COLORS = [
+  { name: 'White', hex: '#f5f5f2' }, { name: 'Black', hex: '#1b1b1d' }, { name: 'Heather Grey', hex: '#b9babd' }, { name: 'Navy', hex: '#1f2a44' },
+  { name: 'Olive', hex: '#5b5f3f' }, { name: 'Maroon', hex: '#5e1f2a' }, { name: 'Sand', hex: '#d8c7a6' }, { name: 'Sky Blue', hex: '#9cc3e0' },
+];
 
 export default function ProductForm() {
   const { id } = useParams();
@@ -27,7 +34,7 @@ export default function ProductForm() {
 
   useEffect(() => {
     api.categories().then(setCategories).catch(() => {});
-    if (id) api.product(id).then((d) => setP({ ...d, mrp: d.mrp ?? '', category_id: d.category_id ?? '' })).catch((e) => setError(e.message));
+    if (id) api.product(id).then((d) => setP({ ...d, mrp: d.mrp ?? '', category_id: d.category_id ?? '', custom_config: { fit: 'regular', ...(d.custom_config || {}), colors: d.custom_config?.colors?.length ? d.custom_config.colors : (d.is_customizable ? DEFAULT_TEE_COLORS : []) } })).catch((e) => setError(e.message));
   }, [id]);
 
   if (!p) return error ? <div className="alert">{error}</div> : <p className="muted">Loading…</p>;
@@ -119,6 +126,38 @@ export default function ProductForm() {
             <label className="check"><input type="checkbox" checked={p.is_active} onChange={set('is_active')} /> Live on store</label>
             <label className="check"><input type="checkbox" checked={p.is_new} onChange={set('is_new')} /> Show in “New Arrivals”</label>
             <label className="check"><input type="checkbox" checked={p.is_bestseller} onChange={set('is_bestseller')} /> Show in “Bestsellers”</label>
+          </div>
+          <div className="panel">
+            <h3>3D T-shirt studio</h3>
+            <label className="check"><input type="checkbox" checked={!!p.is_customizable} onChange={(e) => setP({
+              ...p, is_customizable: e.target.checked,
+              custom_config: { ...p.custom_config, colors: p.custom_config?.colors?.length ? p.custom_config.colors : DEFAULT_TEE_COLORS },
+            })} /> Customers can customize this T-shirt</label>
+            {p.is_customizable && (
+              <>
+                <p className="muted small">It appears under “Customize Your T-Shirt”. Stock is taken from the sizes below (blank tees), whatever colour is chosen.</p>
+                <label>3D shape
+                  <select value={p.custom_config.fit} onChange={(e) => setP({ ...p, custom_config: { ...p.custom_config, fit: e.target.value } })}>
+                    <option value="regular">Regular fit</option>
+                    <option value="oversized">Oversized fit</option>
+                  </select>
+                </label>
+                <div className="label-text">Colours offered</div>
+                <div className="color-list">
+                  {p.custom_config.colors.map((c, i) => (
+                    <div key={i} className="color-row">
+                      <input type="color" value={c.hex} onChange={(e) => setP({ ...p, custom_config: { ...p.custom_config, colors: p.custom_config.colors.map((x, j) => (j === i ? { ...x, hex: e.target.value } : x)) } })} />
+                      <input value={c.name} onChange={(e) => setP({ ...p, custom_config: { ...p.custom_config, colors: p.custom_config.colors.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) } })} />
+                      <button type="button" className="link red" onClick={() => setP({ ...p, custom_config: { ...p.custom_config, colors: p.custom_config.colors.filter((_, j) => j !== i) } })}>✕</button>
+                    </div>
+                  ))}
+                </div>
+                <div className="row">
+                  <button type="button" className="btn btn-outline" onClick={() => setP({ ...p, custom_config: { ...p.custom_config, colors: [...p.custom_config.colors, { name: 'New colour', hex: '#888888' }] } })}>+ Add colour</button>
+                  {id && <a className="link small" href={`${STORE_URL}/customize/${p.slug}`} target="_blank" rel="noreferrer">Open in the studio ↗</a>}
+                </div>
+              </>
+            )}
           </div>
           <div className="panel">
             <h3>Pricing</h3>

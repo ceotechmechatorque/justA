@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api, img, rupees } from '../api.js';
-import { useShop } from '../store.jsx';
+import { useShop, lineKey } from '../store.jsx';
 import { PageHead } from '../components/Layout.jsx';
 import { AddressForm, AddressCard } from './Account.jsx';
 
@@ -31,7 +31,7 @@ export default function Checkout() {
     if (!addressId) { setError('Please add a delivery address'); return; }
     setBusy(true); setError('');
     try {
-      const res = await api.placeOrder({ address_id: addressId, items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })) });
+      const res = await api.placeOrder({ address_id: addressId, items: cart.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity, snapshot: i.snapshot })) });
       clearCart();
       navigate(`/order/${encodeURIComponent(res.order_number.replace('#', ''))}`);
     } catch (err) { setError(err.message); setBusy(false); }
@@ -74,9 +74,13 @@ export default function Checkout() {
         <aside className="bag-summary">
           <h3>ORDER SUMMARY ({totals.count})</h3>
           {cart.map((i) => (
-            <div key={i.variant_id} className="summary-item">
+            <div key={lineKey(i)} className="summary-item">
               <img src={img(i.image)} alt="" />
-              <div className="grow"><div className="small">{i.title}</div><div className="muted small">Size {i.size} · Qty {i.quantity}</div></div>
+              <div className="grow">
+                <div className="small">{i.title}</div>
+                {i.custom && <div className="muted small">Customized · “{i.custom.design_name}” · {i.custom.color_name}</div>}
+                <div className="muted small">Size {i.size} · Qty {i.quantity}</div>
+              </div>
               <b className="small">{rupees(i.price * i.quantity)}</b>
             </div>
           ))}
